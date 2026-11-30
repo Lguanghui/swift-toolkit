@@ -134,3 +134,11 @@ test("attribute-based selectors are re-evaluated after edits", () => {
   document.querySelectorAll("p")[1].setAttribute("data-key", "hit");
   expect(rangeFromLocator(locator)?.startOffset).toBe(7);
 });
+
+test("resolves percent-encoded fragments after skipping malformed escapes", () => {
+  document.body.innerHTML = '<p id="章节 2">found</p>';
+  const locator = {
+    locations: { fragments: ["%", encodeURIComponent("章节 2")] },
+  };
+  expect(rangeFromLocator(locator)?.toString()).toBe("found");
+});

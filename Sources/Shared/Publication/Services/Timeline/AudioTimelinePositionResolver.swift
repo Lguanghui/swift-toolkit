@@ -9,6 +9,8 @@ import Foundation
 /// Resolves the locations of an audio publication into positions on its
 /// timeline, from the durations of its reading order.
 ///
+/// The offset of a position is in seconds.
+///
 /// A missing or non-positive duration is unknown.
 package struct AudioTimelinePositionResolver: TimelinePositionResolver {
     private let layout: TimelineLayout<TimeInterval>
@@ -17,12 +19,12 @@ package struct AudioTimelinePositionResolver: TimelinePositionResolver {
         layout = TimelineLayout(
             readingOrder: readingOrder,
             lengths: readingOrder.map(\.duration),
-            offset: TimelineOffset.seconds
+            coordinate: TimelineCoordinate.time
         )
     }
 
-    package var end: TimelinePosition? {
-        layout.end
+    package var readingOrder: [Link] {
+        layout.readingOrder
     }
 
     package func position(of link: Link) -> TimelinePosition? {
@@ -47,7 +49,11 @@ package struct AudioTimelinePositionResolver: TimelinePositionResolver {
         return layout.position(at: index, offset: offset)
     }
 
-    package func bounds(ofResource href: any URLConvertible) -> (start: TimelinePosition, end: TimelinePosition?)? {
-        layout.bounds(ofResource: href)
+    package func bounds(ofResourceAt index: Int) -> (start: TimelinePosition, end: TimelinePosition?) {
+        layout.bounds(ofResourceAt: index)
+    }
+
+    package func length(from start: TimelinePosition, to end: TimelinePosition) -> TimelineLength? {
+        layout.length(from: start, to: end).map { .duration($0) }
     }
 }

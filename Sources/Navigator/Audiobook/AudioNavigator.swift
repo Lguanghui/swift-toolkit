@@ -210,9 +210,8 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
             let item = player.currentItem,
             item.isPlaybackBufferEmpty, !item.isPlaybackLikelyToKeepUp
         {
-            // As `automaticallyWaitsToMinimizeStalling` is disabled, the
-            // player reports `.playing` even when it is stalled on an empty
-            // buffer waiting for data.
+            // `playImmediately(atRate:)` reports `.playing` even when the
+            // player is stalled on an empty buffer waiting for data.
             return .loading
         }
         if state == .paused {
@@ -682,7 +681,11 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
     private func makePlayer() -> AVPlayer {
         let player = AVPlayer()
         player.allowsExternalPlayback = false
-        player.automaticallyWaitsToMinimizeStalling = false
+        // Lets the player wait for more data and resume by itself after a
+        // stall. Otherwise a stall in the background stops the playback until
+        // the app returns to the foreground. `play()` uses
+        // `playImmediately(atRate:)`, so starting the playback doesn't wait.
+        player.automaticallyWaitsToMinimizeStalling = true
         player.volume = Float(settings.volume)
 
         let periodicObserver = player.addPeriodicTimeObserver(
@@ -846,7 +849,7 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
         let link = readingOrder[resourceIndex]
 
         let fragment = TemporalPosition(time: time)
-            .flatMap { TemporalSelector.position($0).fragment.percentDecoded }
+            .map { TemporalSelector.position($0).fragment }
 
         var progression: Double?
         if let duration = resourceDuration, duration > 0 {
@@ -1092,10 +1095,7 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
     public private(set) var settings: AudioSettings
 
     public func submitPreferences(_ preferences: AudioPreferences) {
-        settings = AudioSettings(
-            preferences: preferences,
-            defaults: config.defaults
-        )
+        settings = settings(for: preferences)
 
         player.volume = Float(settings.volume)
 
@@ -1106,11 +1106,16 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
         }
     }
 
-    public func editor(of preferences: AudioPreferences) -> AudioPreferencesEditor {
-        AudioPreferencesEditor(
-            initialPreferences: preferences,
+    public func settings(for preferences: AudioPreferences) -> AudioSettings {
+        AudioSettings(
+            preferences: preferences,
             defaults: config.defaults
         )
+    }
+
+    @available(*, unavailable, message: "Get the settings with settings(for:) and check AudioSettings.isApplicable(_:), see the migration guide")
+    public func editor(of preferences: AudioPreferences) -> AudioPreferencesEditor {
+        fatalError()
     }
 }
 

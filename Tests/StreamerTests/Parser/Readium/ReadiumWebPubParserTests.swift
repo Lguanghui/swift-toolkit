@@ -74,7 +74,7 @@ enum ReadiumWebPubParserTests {
                 expectedTimeline: ["0 Chapter 1 → part1#t=10"]
             ),
             ManifestExample(
-                name: "the option off disables both fallbacks",
+                name: "the option off leaves the table of contents empty",
                 generatesTableOfContentsFromReadingOrder: false,
                 expectedTOC: [],
                 expectedTimeline: []
@@ -130,7 +130,7 @@ enum ReadiumWebPubParserTests {
                 expected: "WebTimelineService"
             ),
             ProfileExample(name: "SVG resources without the EPUB profile", mediaType: "image/svg+xml", expected: nil),
-            ProfileExample(name: "comic", mediaType: "image/png", expected: nil),
+            ProfileExample(name: "comic", mediaType: "image/png", expected: "ImageTimelineService"),
             ProfileExample(name: "PDF", mediaType: "application/pdf", expected: nil),
             ProfileExample(name: "LCP-protected PDF", mediaType: "application/pdf", isLCP: true, expected: "PDFTimelineService"),
         ])

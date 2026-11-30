@@ -90,8 +90,12 @@ export function rangeFromLocator(locator) {
       ? document.querySelector(locations.cssSelector)
       : null;
     if (!element) {
-      for (const id of locations.fragments ?? []) {
-        element = document.getElementById(id);
+      for (const fragment of locations.fragments ?? []) {
+        try {
+          element = document.getElementById(decodeURIComponent(fragment));
+        } catch {
+          continue;
+        }
         if (element) break;
       }
     }

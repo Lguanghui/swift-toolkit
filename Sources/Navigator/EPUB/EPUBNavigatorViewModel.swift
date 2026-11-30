@@ -46,6 +46,10 @@ enum EPUBScriptScope {
     /// Reading order rendered by the navigator.
     let readingOrder: EPUBReadingOrder
 
+    /// Layouts of the resources in the `readingOrder`, which determine the
+    /// applicable settings.
+    private let layouts: EPUBLayouts
+
     convenience init(
         publication: Publication,
         readingOrder: ReadingOrder,
@@ -93,38 +97,14 @@ enum EPUBScriptScope {
         assetsBaseURL: any AbsoluteURL,
         formatSniffer: FormatSniffer
     ) {
-        var config = config
-
-        if let fontsDir = Bundle.module.resourceURL?.fileURL?.appendingPath("Assets/Static/fonts", isDirectory: true) {
-            config.fontFamilyDeclarations.append(
-                CSSFontFamilyDeclaration(
-                    fontFamily: .openDyslexic,
-                    fontFaces: [
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-Regular.otf", isDirectory: false),
-                            style: .normal, weight: .standard(.normal)
-                        ),
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-Italic.otf", isDirectory: false),
-                            style: .italic, weight: .standard(.normal)
-                        ),
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-Bold.otf", isDirectory: false),
-                            style: .normal, weight: .standard(.bold)
-                        ),
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-BoldItalic.otf", isDirectory: false),
-                            style: .italic, weight: .standard(.bold)
-                        ),
-                    ]
-                ).eraseToAnyHTMLFontFamilyDeclaration()
-            )
-        }
-
         self.publication = publication
         self.readingOrder = EPUBReadingOrder(
             readingOrder: readingOrder,
             preferredVariant: config.preferredResourceVariant
+        )
+        layouts = EPUBLayouts(
+            readingOrder: self.readingOrder.links,
+            metadata: publication.metadata
         )
         self.config = config
         editingActions = EditingActionsController(
@@ -138,16 +118,21 @@ enum EPUBScriptScope {
         servedFonts = server.serve(config.fontFamilyDeclarations)
 
         preferences = config.preferences
-        settings = EPUBSettings(publication: publication, config: config)
+        settings = EPUBSettings(
+            preferences: config.preferences,
+            metadata: publication.metadata,
+            layouts: layouts,
+            config: config
+        )
 
         css = ReadiumCSS(
             layout: CSSLayout(),
-            rsProperties: config.readiumCSSRSProperties,
             baseURL: assetsBaseURL.appendingPath("readium-css", isDirectory: true),
-            fontFamilyDeclarations: config.fontFamilyDeclarations
+            fontFamilyDeclarations: config.fontFamilyDeclarations,
+            isEBPAJ: publication.metadata.isEBPAJ
         )
 
-        css.update(with: settings)
+        css.update(with: settings, userInterfaceIdiom: userInterfaceIdiom)
 
         NotificationCenter.default.addObserver(
             self,
@@ -220,13 +205,19 @@ enum EPUBScriptScope {
         applyPreferences()
     }
 
-    private func applyPreferences() {
-        let oldSettings = settings
-        let newSettings = EPUBSettings(
+    /// Resolves the settings which would be applied with `preferences`.
+    func settings(for preferences: EPUBPreferences) -> EPUBSettings {
+        EPUBSettings(
             preferences: preferences,
-            publication: publication,
+            metadata: publication.metadata,
+            layouts: layouts,
             config: config
         )
+    }
+
+    private func applyPreferences() {
+        let oldSettings = settings
+        let newSettings = settings(for: preferences)
 
         settings = newSettings
         updateSpread()
@@ -249,21 +240,12 @@ enum EPUBScriptScope {
         }
     }
 
-    func editor(of preferences: EPUBPreferences) -> EPUBPreferencesEditor {
-        EPUBPreferencesEditor(
-            initialPreferences: preferences,
-            publication: publication,
-            readingOrder: readingOrder.links,
-            defaults: config.defaults
-        )
-    }
-
     var readingProgression: ReadingProgression {
         settings.readingProgression
     }
 
-    var theme: Theme {
-        settings.theme
+    var backgroundColor: Color {
+        settings.effectiveBackgroundColor
     }
 
     var scroll: Bool {
@@ -286,13 +268,56 @@ enum EPUBScriptScope {
 
     private(set) var spreadEnabled: Bool = false
     private var viewSize: CGSize?
+    /// Content inset of the reflowable resources, see
+    /// `viewDidLayout(size:reflowableContentInset:hingeWidth:)`.
+    private var reflowableContentInset: UIEdgeInsets = .zero
+    /// Width of the vertical hinge splitting the view in two equal sides, on
+    /// a foldable device.
+    private var hingeWidth: Double?
+    private let layoutResolver = LayoutResolver()
 
+    /// Updates the spread for the size the view is about to take.
+    ///
+    /// The CSS layout is not resolved here, as the content insets matching
+    /// this size are not known yet. It is resolved once the view is laid out,
+    /// see `viewDidLayout(size:reflowableContentInset:hingeWidth:)`.
     func viewSizeWillChange(_ newSize: CGSize) {
         guard viewSize != newSize else {
             return
         }
         viewSize = newSize
         updateSpread()
+    }
+
+    /// Resolves the CSS layout from the final size and insets of the view, and
+    /// commits it when it changed.
+    ///
+    /// The margins at the ends of the lines can't be smaller than the
+    /// `reflowableContentInset`, the content inset of reflowable resources,
+    /// at the ends of the lines: left and right with horizontal text, top and
+    /// bottom with vertical text. The spread views don't apply it there.
+    ///
+    /// `hingeWidth` is the width of the vertical hinge splitting the view in
+    /// two equal sides, on a foldable device, or `nil` without one. See
+    /// `LayoutResolver.verticalHingeWidth(divisions:in:tolerance:)`.
+    func viewDidLayout(
+        size: CGSize,
+        reflowableContentInset: UIEdgeInsets,
+        hingeWidth: Double?
+    ) {
+        viewSizeWillChange(size)
+        self.hingeWidth = hingeWidth
+        self.reflowableContentInset = reflowableContentInset
+
+        // Most layout passes don't change the layout, for example when the
+        // app toggles its bars, which doesn't change the content inset at the
+        // ends of the lines. A pass with the same size and insets can still change
+        // it: right after a foldable device is unfolded, the hinge is only
+        // reported from the second pass.
+        guard resolveLayout(with: settings) != resolvedLayout else {
+            return
+        }
+        updateCSS(with: settings, commitNow: true)
     }
 
     private func updateSpread() {
@@ -319,6 +344,9 @@ enum EPUBScriptScope {
     private var css: ReadiumCSS
     private var cssRevision = 0
     private let servedFonts: [FileURL: AbsoluteURL]
+
+    /// Device used to choose the WebKit patch of Readium CSS.
+    private let userInterfaceIdiom = UIDevice.current.userInterfaceIdiom
 
     func injectReadiumCSS<HREF: URLConvertible>(in resource: Resource, at href: HREF) -> Resource {
         guard
@@ -347,9 +375,30 @@ enum EPUBScriptScope {
         }
     }
 
+    /// Layout of the current CSS, resolved from the view size.
+    private(set) var resolvedLayout: LayoutResolver.Layout?
+
+    private func resolveLayout(with settings: EPUBSettings) -> LayoutResolver.Layout? {
+        viewSize.flatMap { size -> LayoutResolver.Layout? in
+            guard size.width > 0, size.height > 0 else { return nil }
+            return layoutResolver.layout(
+                settings: settings,
+                fontScale: settings.fontSize,
+                viewportSize: size,
+                insets: reflowableContentInset,
+                hingeWidth: hingeWidth
+            )
+        }
+    }
+
     private func updateCSS(with settings: EPUBSettings, commitNow: Bool) {
-        css.update(with: settings)
         cssRevision += 1
+        resolvedLayout = resolveLayout(with: settings)
+        css.update(
+            with: settings,
+            userInterfaceIdiom: userInterfaceIdiom,
+            resolvedLayout: resolvedLayout
+        )
 
         // HTML resources in the cache have the CSS already injected at the time
         // they were first served. Evict them so that any future resource load
@@ -414,16 +463,20 @@ enum EPUBScriptScope {
 }
 
 private extension EPUBSettings {
+    /// Resolves the settings applied by the navigator, shared by
+    /// `EPUBNavigatorViewModel.init` and `settings(for:)`.
     @MainActor
     init(
-        preferences: EPUBPreferences? = nil,
-        publication: Publication,
+        preferences: EPUBPreferences,
+        metadata: Metadata,
+        layouts: EPUBLayouts,
         config: EPUBNavigatorViewController.Configuration
     ) {
         self.init(
-            preferences: preferences ?? config.preferences,
+            preferences: preferences,
             defaults: config.defaults,
-            metadata: publication.metadata
+            metadata: metadata,
+            layouts: layouts
         )
 
         // Force-enables scroll when VoiceOver is running, because pagination

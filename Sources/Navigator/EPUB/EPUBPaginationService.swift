@@ -22,20 +22,17 @@ public final class EPUBPaginationService: NSObject {
         public var viewportSize: CGSize
         public var contentInset: UIEdgeInsets
         public var fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration]
-        public var readiumCSSRSProperties: CSSRSProperties
 
         public init(
             preferences: EPUBPreferences = .empty,
             viewportSize: CGSize,
             contentInset: UIEdgeInsets = .zero,
-            fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration] = [],
-            readiumCSSRSProperties: CSSRSProperties = CSSRSProperties()
+            fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration] = []
         ) {
             self.preferences = preferences
             self.viewportSize = viewportSize
             self.contentInset = contentInset
             self.fontFamilyDeclarations = fontFamilyDeclarations
-            self.readiumCSSRSProperties = readiumCSSRSProperties
         }
     }
 
@@ -82,15 +79,14 @@ public final class EPUBPaginationService: NSObject {
             ],
             preloadPreviousPositionCount: 0,
             preloadNextPositionCount: 0,
-            fontFamilyDeclarations: configuration.fontFamilyDeclarations,
-            readiumCSSRSProperties: configuration.readiumCSSRSProperties
+            fontFamilyDeclarations: configuration.fontFamilyDeclarations
         )
         let viewModel = EPUBNavigatorViewModel(
             publication: publication,
             readingOrder: publication.readingOrder,
             config: navigatorConfiguration
         )
-        viewModel.viewSizeWillChange(configuration.viewportSize)
+        viewModel.viewDidLayout(size: configuration.viewportSize, reflowableContentInset: configuration.contentInset, hingeWidth: nil)
 
         try self.init(viewModel: viewModel, viewportSize: configuration.viewportSize, contentInset: configuration.contentInset)
     }

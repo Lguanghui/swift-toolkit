@@ -38,9 +38,9 @@ class EPUBSettingsTests: XCTestCase {
     }
 
     func testAutomaticPublisherColorPolicyFollowsTheme() {
-        XCTAssertTrue(resolveSettings(preferences: EPUBPreferences(publisherColorPolicy: .automatic, theme: .light)).preservesPublisherColors)
-        XCTAssertFalse(resolveSettings(preferences: EPUBPreferences(publisherColorPolicy: .automatic, theme: .dark)).preservesPublisherColors)
-        XCTAssertFalse(resolveSettings(preferences: EPUBPreferences(publisherColorPolicy: .automatic, theme: .sepia)).preservesPublisherColors)
+        XCTAssertTrue(resolveSettings(preferences: EPUBPreferences(backgroundColor: Color(rawValue: 0xFFFFFF), publisherColorPolicy: .automatic)).preservesPublisherColors)
+        XCTAssertFalse(resolveSettings(preferences: EPUBPreferences(backgroundColor: Color(rawValue: 0x000000), publisherColorPolicy: .automatic)).preservesPublisherColors)
+        XCTAssertFalse(resolveSettings(preferences: EPUBPreferences(backgroundColor: Color(rawValue: 0xFAF4E8), publisherColorPolicy: .automatic)).preservesPublisherColors)
     }
 
     func testExplicitPublisherColorPolicyOverridesDefault() {
@@ -97,6 +97,14 @@ class EPUBSettingsTests: XCTestCase {
         XCTAssertEqual(
             resolveLayout(languages: ["zh-TW"]),
             CSSLayout(language: "zh-TW", stylesheets: .cjkVertical, readingProgression: .rtl)
+        )
+        XCTAssertEqual(
+            resolveLayout(languages: ["ar-EG"]),
+            CSSLayout(language: "ar-EG", stylesheets: .rtl, readingProgression: .rtl)
+        )
+        XCTAssertEqual(
+            resolveLayout(languages: ["ja-JP"]),
+            CSSLayout(language: "ja-JP", stylesheets: .cjkHorizontal, readingProgression: .ltr)
         )
     }
 

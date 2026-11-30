@@ -5,7 +5,7 @@
 //  Created by Guanghui Liang on 2026/10/10.
 //
 
-import ReadiumNavigator
+@testable import ReadiumNavigator
 import ReadiumShared
 import Testing
 
@@ -19,11 +19,11 @@ struct EPUBPublisherColorPolicyTests {
             metadata: Metadata(title: "Mixed", layout: .fixed),
             readingOrder: [Link(href: "chapter.xhtml", mediaType: .xhtml, properties: properties)]
         ))
-        let editor = EPUBPreferencesEditor(initialPreferences: .empty, publication: publication, defaults: EPUBDefaults())
+        let layouts = EPUBLayouts(readingOrder: publication.readingOrder, metadata: publication.metadata)
+        let settings = EPUBSettings(preferences: EPUBPreferences(publisherColorPolicy: .preserve), defaults: EPUBDefaults(), metadata: publication.metadata, layouts: layouts)
 
-        #expect(editor.publisherColorPolicy.isEffective)
-        editor.publisherColorPolicy.set(.preserve)
-        #expect(editor.preferences.publisherColorPolicy == .preserve)
+        #expect(settings.isApplicable(\.publisherColorPolicy))
+        #expect(settings.publisherColorPolicy == .preserve)
     }
 
     @Test
@@ -34,9 +34,10 @@ struct EPUBPublisherColorPolicyTests {
             metadata: Metadata(title: "Fixed resources"),
             readingOrder: [Link(href: "page.xhtml", mediaType: .xhtml, properties: properties)]
         ))
-        let editor = EPUBPreferencesEditor(initialPreferences: .empty, publication: publication, defaults: EPUBDefaults())
+        let layouts = EPUBLayouts(readingOrder: publication.readingOrder, metadata: publication.metadata)
+        let settings = EPUBSettings(preferences: EPUBPreferences(publisherColorPolicy: .preserve), defaults: EPUBDefaults(), metadata: publication.metadata, layouts: layouts)
 
-        #expect(!editor.publisherColorPolicy.isEffective)
+        #expect(!settings.isApplicable(\.publisherColorPolicy))
     }
 
     @Test
@@ -45,13 +46,9 @@ struct EPUBPublisherColorPolicyTests {
             metadata: Metadata(title: "Bitmap fallback"),
             readingOrder: [Link(href: "page.xhtml", mediaType: .xhtml)]
         ))
-        let editor = EPUBPreferencesEditor(
-            initialPreferences: .empty,
-            publication: publication,
-            readingOrder: [Link(href: "page.jpg", mediaType: .jpeg)],
-            defaults: EPUBDefaults()
-        )
+        let layouts = EPUBLayouts(readingOrder: [Link(href: "page.jpg", mediaType: .jpeg)], metadata: publication.metadata)
+        let settings = EPUBSettings(preferences: EPUBPreferences(), defaults: EPUBDefaults(), metadata: publication.metadata, layouts: layouts)
 
-        #expect(!editor.publisherColorPolicy.isEffective)
+        #expect(!settings.isApplicable(\.publisherColorPolicy))
     }
 }

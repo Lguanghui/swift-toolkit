@@ -5,7 +5,7 @@
 //
 
 /// Readium toolkit version — bump this when releasing a new version, then run `make podspecs`.
-let version = "4.0.0-alpha.2"
+let version = "4.0.0-alpha.3"
 
 /// Minimum iOS deployment target shared by all modules.
 let iosTarget = "15.0"
@@ -64,10 +64,6 @@ let modules: [ModuleSpec] = [
         summary: "Readium Streamer",
         libraries: ["z", "xml2"],
         xcconfig: ["HEADER_SEARCH_PATHS": "$(SDKROOT)/usr/include/libxml2"],
-        resourceBundles: ["ReadiumStreamer": [
-            "Sources/Streamer/Resources/**",
-            "Sources/Streamer/Assets",
-        ]],
         dependencies: [
             .readium("ReadiumShared"),
             .pod("ReadiumFuzi", "~> 4.0.1"),

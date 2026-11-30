@@ -101,12 +101,27 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         if viewModel.scroll {
             topConstraint.constant = 0
             bottomConstraint.constant = 0
-            scrollView.contentInset = contentInset
+            scrollView.contentInset = Self.scrollModeContentInset(contentInset, verticalText: viewModel.verticalText)
 
         } else {
             topConstraint.constant = contentInset.top
             bottomConstraint.constant = -contentInset.bottom
             scrollView.contentInset = .zero
+        }
+    }
+
+    /// Returns the content inset of the scroll view in scroll mode.
+    ///
+    /// Only the insets on the scroll axis are kept. On the other axis, the
+    /// document is laid out in the full size of the view, and the line length
+    /// resolved by `LayoutResolver` already keeps the text out of the insets
+    /// on this axis: left and right with horizontal text, top and bottom with
+    /// vertical text.
+    static func scrollModeContentInset(_ inset: UIEdgeInsets, verticalText: Bool) -> UIEdgeInsets {
+        if verticalText {
+            return UIEdgeInsets(top: 0, left: inset.left, bottom: 0, right: inset.right)
+        } else {
+            return UIEdgeInsets(top: inset.top, left: 0, bottom: inset.bottom, right: 0)
         }
     }
 
@@ -358,7 +373,7 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         if locator.text.highlight != nil {
             return await scroll(toLocator: locator, animated: animated)
             // TODO: find the first fragment matching a tag ID (need a regex)
-        } else if let id = locator.locations.fragments.first, !id.isEmpty {
+        } else if let id = locator.locations.fragments.first?.percentDecoded {
             return await scroll(toTagID: id, animated: animated)
         } else {
             let progression = locator.locations.progression ?? 0
@@ -374,13 +389,13 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
             return false
         }
 
-        // Note: The JS layer does not take into account the scroll view's content inset. So it can't be used to reliably scroll to the top or the bottom of the page in scroll mode.
-        if viewModel.scroll, !viewModel.verticalText, [0, 1].contains(progression) {
-            var contentOffset = scrollView.contentOffset
-            contentOffset.y = (progression == 0)
-                ? -scrollView.contentInset.top
-                : (scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
-            scrollView.contentOffset = contentOffset
+        // Note: The JS layer does not take into account the scroll view's content inset. So it can't be used to reliably scroll to the start or the end of the page in scroll mode.
+        if viewModel.scroll, [0, 1].contains(progression) {
+            scrollView.contentOffset = Self.scrollModeContentOffset(
+                of: scrollView,
+                atStart: progression == 0,
+                verticalText: viewModel.verticalText
+            )
             return true
         } else {
             let dir = viewModel.readingProgression.rawValue
@@ -389,10 +404,34 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         }
     }
 
+    /// Returns the content offset showing the start or the end of a resource
+    /// in scroll mode, including the content inset.
+    static func scrollModeContentOffset(
+        of scrollView: UIScrollView,
+        atStart: Bool,
+        verticalText: Bool
+    ) -> CGPoint {
+        var offset = scrollView.contentOffset
+        if verticalText {
+            // Vertical text scrolls horizontally, from right to left.
+            offset.x = atStart
+                ? (scrollView.contentSize.width - scrollView.bounds.width + scrollView.contentInset.right)
+                : -scrollView.contentInset.left
+        } else {
+            offset.y = atStart
+                ? -scrollView.contentInset.top
+                : (scrollView.contentSize.height - scrollView.bounds.height + scrollView.contentInset.bottom)
+        }
+        return offset
+    }
+
     /// Scrolls at the tag with ID `tagID`.
     @discardableResult
     private func scroll(toTagID tagID: String, animated: Bool) async -> Bool {
-        let result = await evaluateScript("readium.scrollToId(\'\(tagID)\', \(animated));")
+        guard let json = try? tagID.jsonString() else {
+            return false
+        }
+        let result = await evaluateScript("readium.scrollToId(\(json), \(animated));")
         switch result {
         case let .success(value):
             return (value as? Bool) ?? false
